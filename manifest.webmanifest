@@ -1,6 +1,6 @@
 {
-  "name": "Recovery Plan App",
-  "short_name": "Recovery Plan",
+  "name": "SAP Recovery Plan",
+  "short_name": "SAP Recovery Plan",
   "description": "Registrazione nastri, apertura e chiusura imballi, versamento SAP pesa",
   "lang": "it",
   "start_url": "./",
