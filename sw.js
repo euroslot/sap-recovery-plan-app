@@ -1,13 +1,13 @@
 /* Service worker: tiene una copia dell'app sul dispositivo, così si apre anche senza connessione.
    Le richieste verso il server (Apps Script) e Google non passano da qui e non vengono salvate. */
-const VERSIONE = 'rpa-v3';   // cambia il numero se aggiungi o togli file dall'elenco
+const VERSIONE = 'rpa-v4';   // cambia il numero se aggiungi o togli file dall'elenco
 const FILE = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'fonts/fonts.css',
   'fonts/montserrat-latin-400-normal.woff2', 'fonts/montserrat-latin-500-normal.woff2',
   'fonts/montserrat-latin-600-normal.woff2', 'fonts/montserrat-latin-700-normal.woff2',
   'fonts/montserrat-latin-800-normal.woff2',
-  'lib/JsBarcode.all.min.js',
+  'lib/JsBarcode.all.min.js', 'lib/zxing.min.js',
   'assets/logo.png', 'assets/favicon-48.png', 'assets/apple-touch-icon.png',
   'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-512-maskable.png'
 ];
