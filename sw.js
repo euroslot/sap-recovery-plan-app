@@ -1,6 +1,6 @@
 /* Service worker: tiene una copia dell'app sul dispositivo, così si apre anche senza connessione.
    Le richieste verso il server (Apps Script) e Google non passano da qui e non vengono salvate. */
-const VERSIONE = 'rpa-v2';   // cambia il numero se aggiungi o togli file dall'elenco
+const VERSIONE = 'rpa-v3';   // cambia il numero se aggiungi o togli file dall'elenco
 const FILE = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'fonts/fonts.css',
