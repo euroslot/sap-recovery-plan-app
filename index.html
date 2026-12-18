@@ -144,6 +144,27 @@
     .installbar .btn { flex: 0 0 auto; padding: 9px 16px; font-size: .88rem; }
     .installbar .x { background: none; border: 0; font-size: 1.1rem; color: var(--muted); cursor: pointer; }
 
+    .scanwrap { position: relative; }
+    .scanwrap input { padding-right: 58px; }
+    .camBtn {
+      position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: 0; border-radius: 10px;
+      background: var(--green-tint); color: var(--green-dark); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+    }
+    .camBtn:active { background: #c9ece6; }
+    .camBtn svg { width: 24px; height: 24px; }
+    .scanner { position: fixed; inset: 0; z-index: 90; background: #000; display: flex; flex-direction: column; }
+    .scanner video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+    .scanTop { position: absolute; top: 0; left: 0; right: 0; padding: calc(14px + env(safe-area-inset-top)) 16px 28px; color: #fff; font-weight: 600; text-align: center;
+      background: linear-gradient(#000a, #0000); font-size: .95rem; }
+    .scanTop small { display: block; font-weight: 500; opacity: .85; margin-top: 3px; }
+    .scanFrame { position: absolute; left: 50%; top: 50%; width: min(86vw, 520px); height: min(34vw, 190px); min-height: 110px; transform: translate(-50%, -50%);
+      border: 3px solid #fff; border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
+    .scanFrame::after { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; height: 2px; background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; animation: scanline 1.6s ease-in-out infinite alternate; }
+    @keyframes scanline { from { top: 12%; } to { top: 88%; } }
+    .scanBar { position: absolute; bottom: 0; left: 0; right: 0; display: flex; gap: 12px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #000b); }
+    .scanBar .btn { flex: 1; }
+    .scanErr { position: absolute; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); background: #fff; color: #222; padding: 18px; border-radius: 14px; text-align: center; font-weight: 600; }
+
     main { max-width: 760px; margin: 0 auto; padding: 20px; }
     .hidden { display: none !important; }
 
@@ -374,7 +395,18 @@
     </div>
   </main>
 
-<div id="viewLogin" class="login hidden">
+<div id="scanner" class="scanner hidden" role="dialog" aria-label="Scanner fotocamera">
+    <video id="scanVideo" playsinline muted autoplay></video>
+    <div class="scanTop">Inquadra il codice a barre<small id="scanCampo"></small></div>
+    <div class="scanFrame" id="scanFrame"></div>
+    <div id="scanErr" class="scanErr hidden"></div>
+    <div class="scanBar">
+      <button type="button" id="scanTorcia" class="btn secondary hidden" onclick="scanTorcia()">🔦 Torcia</button>
+      <button type="button" class="btn secondary" onclick="chiudiScanner()">Chiudi</button>
+    </div>
+  </div>
+
+  <div id="viewLogin" class="login hidden">
     <div class="loginbox">
       <img src="assets/logo.png" alt="EGLA Eurogroup Laminations">
       <h2>SAP Recovery Plan</h2>
@@ -586,6 +618,7 @@
         box.appendChild(inp);
       }
     });
+    formCorrente.fields.forEach(function (f) { if (!f.auto) aggiungiCamera($('f_' + f.id), f.label); });
     hideMsg('msgForm');
     openView('viewForm');
     resetForm();
@@ -761,6 +794,7 @@
     $('sapPreLabel').focus();
   }
 
+  aggiungiCamera($('sapPreLabel'), 'Pre-label');
   $('sapPreLabel').addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -1092,6 +1126,165 @@
   window.addEventListener('beforeunload', function (e) {
     if (coda.length) { e.preventDefault(); e.returnValue = ''; }
   });
+
+  /* ---------- SCANNER CON LA FOTOCAMERA ---------- */
+
+  var ICONA_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7 9v6M10 9v6M13 9v6M16 9v6"/></svg>';
+  var FORMATI = ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'codabar', 'qr_code', 'data_matrix'];
+  var scan = { attivo: false, stream: null, timer: null, inp: null, detector: null, zx: null, torcia: false, occupato: false };
+
+  function cameraDisponibile() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+
+  // Aggiunge il pulsante fotocamera a un campo di scansione; "etichetta" = nome mostrato nello scanner
+  function aggiungiCamera(inp, etichetta) {
+    if (!cameraDisponibile() || inp.dataset.cam !== undefined) return;
+    inp.dataset.cam = etichetta || '';
+    var wrap = document.createElement('div');
+    wrap.className = 'scanwrap';
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'camBtn'; b.title = 'Scansiona con la fotocamera'; b.setAttribute('aria-label', 'Scansiona con la fotocamera');
+    b.innerHTML = ICONA_CAM;
+    b.onclick = function () { apriScanner(inp); };
+    wrap.appendChild(b);
+  }
+
+  function carica(src, cb) {
+    var s = document.createElement('script');
+    s.src = src; s.onload = function () { cb(true); }; s.onerror = function () { cb(false); };
+    document.head.appendChild(s);
+  }
+
+  function scanErrore(t) {
+    var e = $('scanErr'); e.textContent = t; e.classList.remove('hidden'); $('scanFrame').classList.add('hidden');
+  }
+
+  function apriScanner(inp) {
+    if (scan.attivo) return;
+    scan.attivo = true; scan.inp = inp; scan.occupato = false;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $('scanCampo').textContent = inp.dataset.cam ? ('Campo: ' + inp.dataset.cam) : '';
+    $('scanErr').classList.add('hidden'); $('scanFrame').classList.remove('hidden'); $('scanTorcia').classList.add('hidden');
+    $('scanner').classList.remove('hidden');
+
+    var avvia = function () {
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+      }).then(function (stream) {
+        if (!scan.attivo) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+        scan.stream = stream;
+        var v = $('scanVideo'); v.srcObject = stream;
+        var p = v.play(); if (p && p.catch) p.catch(function () {});
+        var tr = stream.getVideoTracks()[0], cap = (tr.getCapabilities && tr.getCapabilities()) || {};
+        try { if (cap.focusMode && cap.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+        scan.torcia = false;
+        if (cap.torch) $('scanTorcia').classList.remove('hidden');
+        scan.timer = setInterval(leggiFotogramma, 140);
+      }).catch(function (e) {
+        var n = e && e.name;
+        scanErrore(n === 'NotAllowedError' || n === 'SecurityError'
+          ? 'Accesso alla fotocamera negato. Consenti la fotocamera per questa app nelle impostazioni del dispositivo e riprova.'
+          : n === 'NotFoundError' ? 'Nessuna fotocamera trovata su questo dispositivo.'
+          : 'Impossibile avviare la fotocamera' + (n ? ' (' + n + ')' : '') + '.');
+      });
+    };
+    // lettore: quello del dispositivo se c'è, altrimenti ZXing (incluso nell'app, funziona anche su iPhone)
+    if ('BarcodeDetector' in window) {
+      try {
+        BarcodeDetector.getSupportedFormats().then(function (sup) {
+          var f = FORMATI.filter(function (x) { return sup.indexOf(x) >= 0; });
+          scan.detector = f.length ? new BarcodeDetector({ formats: f }) : null;
+          if (scan.detector) { avvia(); } else { caricaZx(avvia); }
+        }).catch(function () { caricaZx(avvia); });
+        return;
+      } catch (e) {}
+    }
+    caricaZx(avvia);
+  }
+
+  function caricaZx(poi) {
+    scan.detector = null;
+    var pronto = function () {
+      if (!scan.zx) {
+        var Z = window.ZXing, h = new Map();
+        h.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8,
+          Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.ITF, Z.BarcodeFormat.CODABAR, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
+        h.set(Z.DecodeHintType.TRY_HARDER, true);
+        var r = new Z.MultiFormatReader(); r.setHints(h);
+        scan.zx = { Z: Z, reader: r, canvas: document.createElement('canvas') };
+      }
+      poi();
+    };
+    if (window.ZXing) { pronto(); return; }
+    carica('lib/zxing.min.js', function (ok) {
+      if (!ok || !window.ZXing) { scanErrore('Lettore non disponibile: apri l\'app una volta con la connessione per scaricarlo.'); return; }
+      pronto();
+    });
+  }
+
+  function leggiFotogramma() {
+    var v = $('scanVideo');
+    if (!scan.attivo || scan.occupato || !v.videoWidth) return;
+    scan.occupato = true;
+    if (scan.detector) {
+      scan.detector.detect(v).then(function (r) {
+        scan.occupato = false;
+        if (r && r.length && r[0].rawValue) trovato(r[0].rawValue);
+      }, function () { scan.occupato = false; });
+      return;
+    }
+    try {
+      var z = scan.zx, c = z.canvas, w = Math.min(v.videoWidth, 1280), h = Math.round(v.videoHeight * w / v.videoWidth);
+      c.width = w; c.height = h;
+      c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, w, h);
+      var bmp = new z.Z.BinaryBitmap(new z.Z.HybridBinarizer(new z.Z.HTMLCanvasElementLuminanceSource(c)));
+      var res = z.reader.decode(bmp);
+      scan.occupato = false;
+      if (res && res.getText()) trovato(res.getText());
+    } catch (e) { scan.occupato = false; }   // nessun codice in questo fotogramma
+  }
+
+  function segnale() {
+    if (navigator.vibrate) navigator.vibrate(90);
+    try {
+      var A = window.AudioContext || window.webkitAudioContext, a = new A(), o = a.createOscillator(), g = a.createGain();
+      o.type = 'square'; o.frequency.value = 1500; g.gain.value = 0.08; o.connect(g); g.connect(a.destination);
+      o.start(); setTimeout(function () { o.stop(); a.close(); }, 110);
+    } catch (e) {}
+  }
+
+  function trovato(testo) {
+    if (!scan.attivo) return;
+    var inp = scan.inp;
+    segnale();
+    chiudiScanner();
+    inp.value = String(testo).trim();
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    // come la pistola: il codice finisce con Invio
+    inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    // se il passo successivo è un altro campo da scansionare, riapre la fotocamera da sola
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (a && a !== inp && a.dataset && a.dataset.cam !== undefined && !a.value && !$('viewForm').classList.contains('hidden')) apriScanner(a);
+    }, 450);
+  }
+
+  function chiudiScanner() {
+    scan.attivo = false;
+    if (scan.timer) { clearInterval(scan.timer); scan.timer = null; }
+    if (scan.stream) { scan.stream.getTracks().forEach(function (t) { t.stop(); }); scan.stream = null; }
+    $('scanVideo').srcObject = null;
+    $('scanner').classList.add('hidden');
+  }
+
+  function scanTorcia() {
+    var tr = scan.stream && scan.stream.getVideoTracks()[0];
+    if (!tr) return;
+    scan.torcia = !scan.torcia;
+    tr.applyConstraints({ advanced: [{ torch: scan.torcia }] }).catch(function () { scan.torcia = false; });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden && scan.attivo) chiudiScanner(); });
 
   /* ---------- COLLEGAMENTO AL SERVER (API) ---------- */
 
